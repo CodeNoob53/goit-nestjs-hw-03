@@ -1,7 +1,7 @@
 {
   "name": "cinema-booking",
   "version": "0.0.1",
-  "description": "Cinema schedule and seat booking API (NestJS, PostgreSQL, TypeORM)",
+  "description": "Cinema schedule and seat booking API (NestJS, MongoDB, Mongoose)",
   "author": "",
   "private": true,
   "license": "UNLICENSED",
@@ -15,27 +15,20 @@
     "start:prod": "node dist/main",
     "lint": "oxlint --type-aware src/ test/",
     "test": "vitest run",
-    "typeorm": "npm run build && typeorm -d dist/data-source.js",
-    "migration:generate": "npm run typeorm -- migration:generate",
-    "migration:run": "npm run typeorm -- migration:run",
-    "migration:revert": "npm run typeorm -- migration:revert",
-    "migration:show": "npm run typeorm -- migration:show",
     "seed": "npm run build && node dist/seed.js"
   },
   "dependencies": {
     "@nestjs/common": "^12.0.1",
     "@nestjs/config": "^12.1.2",
     "@nestjs/core": "^12.0.1",
+    "@nestjs/mongoose": "^12.0.3",
     "@nestjs/platform-express": "^12.0.1",
     "@nestjs/swagger": "^12.2.0",
-    "@nestjs/typeorm": "^12.0.4",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
-    "dotenv": "^18.0.10",
-    "pg": "^8.23.1",
+    "mongoose": "^9.14.2",
     "reflect-metadata": "^0.2.2",
-    "rxjs": "^7.8.1",
-    "typeorm": "^1.1.4"
+    "rxjs": "^7.8.1"
   },
   "devDependencies": {
     "@nestjs/cli": "^12.0.0",
