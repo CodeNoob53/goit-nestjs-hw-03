@@ -263,6 +263,17 @@ Content-Type: application/json
   "price": 12500
 }
 
+### Створити сеанс з некоректним форматом hallId → 400
+POST {{baseUrl}}/showings
+Content-Type: application/json
+
+{
+  "filmId": "{{filmId}}",
+  "hallId": "{{invalidId}}",
+  "startsAt": "{{day1}}T18:30:00.000Z",
+  "price": 12500
+}
+
 ### Створити сеанс з некоректною датою → 400
 POST {{baseUrl}}/showings
 Content-Type: application/json
@@ -350,6 +361,9 @@ GET {{baseUrl}}/showings?page=0
 
 ### Номер сторінки не є цілим числом → 400
 GET {{baseUrl}}/showings?page=abc
+
+### Розмір сторінки менший за 1 → 400
+GET {{baseUrl}}/showings?limit=0
 
 ### Розмір сторінки більший за 100 → 400
 GET {{baseUrl}}/showings?limit=101
@@ -463,6 +477,14 @@ Content-Type: application/json
 
 {
   "seats": [{ "row": 0, "seat": 1 }]
+}
+
+### Номер місця не є цілим → 400
+POST {{baseUrl}}/showings/{{showingId}}/bookings
+Content-Type: application/json
+
+{
+  "seats": [{ "row": 1, "seat": 1.5 }]
 }
 
 ### Одне місце вільне, друге зайняте: документ не змінюється → 409

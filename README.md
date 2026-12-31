@@ -47,15 +47,27 @@
 
 ### Змінні оточення
 
-Якщо `MONGODB_URI` немає або значення некоректне, застосунок не стартує.
+Приклад файлу `.env`:
 
-| Змінна | Хто читає | Приклад | Опис |
-| --- | --- | --- | --- |
-| `PORT` | застосунок, типово `3000` | `3000` | Порт HTTP-сервера |
-| `MONGODB_URI` | застосунок, **обов'язкова** | `mongodb://root:example@localhost:27017/cinema?authSource=admin` | Рядок підключення |
-| `MONGO_PORT` | Docker Compose | `27017` | Порт MongoDB на вашій машині |
-| `MONGO_ROOT_USERNAME` | Docker Compose | `root` | Користувач, якого створює контейнер |
-| `MONGO_ROOT_PASSWORD` | Docker Compose | `example` | Пароль цього користувача |
+```dotenv
+PORT=3000
+
+MONGO_PORT=27017
+MONGO_ROOT_USERNAME=root
+MONGO_ROOT_PASSWORD=example
+
+MONGODB_URI=mongodb://root:example@localhost:27017/cinema?authSource=admin
+```
+
+| Змінна | Хто читає | Опис |
+| --- | --- | --- |
+| `PORT` | застосунок | Порт HTTP-сервера, необов'язкова, типово `3000` |
+| `MONGO_PORT` | Docker Compose | Порт MongoDB на вашій машині |
+| `MONGO_ROOT_USERNAME` | Docker Compose | Користувач, якого створює контейнер |
+| `MONGO_ROOT_PASSWORD` | Docker Compose | Пароль цього користувача |
+| `MONGODB_URI` | застосунок | Рядок підключення, **обов'язкова** |
+
+Якщо `MONGODB_URI` немає або значення некоректне, застосунок не стартує.
 
 Порт, ім'я та пароль у `MONGODB_URI` мають збігатися зі значеннями для Docker Compose. Якщо порт 27017 зайнятий, змініть його в обох місцях до кроку 3. Ім'я та пароль діють лише під час першого запуску з порожнім томом.
 
