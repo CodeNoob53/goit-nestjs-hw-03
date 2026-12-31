@@ -1,11 +1,12 @@
 # Запити для розширення REST Client (VS Code). Виконуйте їх згори вниз.
-# Потрібна база із застосованими міграціями, seed необов'язковий.
+# Потрібна запущена база, seed необов'язковий.
 # Файл можна проходити повторно: назви залів щоразу інші, а точні кількості
 # вказано лише там, де їх не змінюють дані попередніх проходів.
 # У заголовку кожного запиту після стрілки вказано очікуваний статус.
 
 @baseUrl = http://localhost:3000
-@unknownId = 11111111-1111-4111-8111-111111111111
+@unknownId = 111111111111111111111111
+@invalidId = abc
 @day1 = {{$datetime "YYYY-MM-DD" 10 d}}
 @day2 = {{$datetime "YYYY-MM-DD" 11 d}}
 
@@ -76,6 +77,9 @@ GET {{baseUrl}}/films/{{filmId}}
 ### Фільму не існує → 404
 GET {{baseUrl}}/films/{{unknownId}}
 
+### Некоректний формат id фільму → 400
+GET {{baseUrl}}/films/{{invalidId}}
+
 ### Оновити частину полів фільму → 200
 PATCH {{baseUrl}}/films/{{filmId}}
 Content-Type: application/json
@@ -94,6 +98,14 @@ Content-Type: application/json
 
 ### Оновити неіснуючий фільм → 404
 PATCH {{baseUrl}}/films/{{unknownId}}
+Content-Type: application/json
+
+{
+  "durationMinutes": 98
+}
+
+### Оновити фільм з некоректним форматом id → 400
+PATCH {{baseUrl}}/films/{{invalidId}}
 Content-Type: application/json
 
 {
@@ -176,6 +188,9 @@ GET {{baseUrl}}/halls/{{hallId}}
 ### Залу не існує → 404
 GET {{baseUrl}}/halls/{{unknownId}}
 
+### Некоректний формат id залу → 400
+GET {{baseUrl}}/halls/{{invalidId}}
+
 ################ СЕАНСИ ################
 
 ### Створити вечірній сеанс → 201
@@ -233,6 +248,17 @@ Content-Type: application/json
 {
   "filmId": "{{filmId}}",
   "hallId": "{{unknownId}}",
+  "startsAt": "{{day1}}T18:30:00.000Z",
+  "price": 12500
+}
+
+### Створити сеанс з некоректним форматом filmId → 400
+POST {{baseUrl}}/showings
+Content-Type: application/json
+
+{
+  "filmId": "{{invalidId}}",
+  "hallId": "{{hallId}}",
   "startsAt": "{{day1}}T18:30:00.000Z",
   "price": 12500
 }
@@ -313,6 +339,9 @@ GET {{baseUrl}}/showings?filmId={{filmId}}&sort=desc
 ### Усі параметри разом: total = 1 → 200
 GET {{baseUrl}}/showings?filmId={{filmId}}&date={{day1}}&page=1&limit=10&sort=asc
 
+### Некоректний формат filmId у фільтрі → 400
+GET {{baseUrl}}/showings?filmId={{invalidId}}
+
 ### Дата в неправильному форматі → 400
 GET {{baseUrl}}/showings?date=20-05-2030
 
@@ -337,11 +366,17 @@ GET {{baseUrl}}/showings/{{showingId}}
 ### Сеансу не існує → 404
 GET {{baseUrl}}/showings/{{unknownId}}
 
+### Некоректний формат id сеансу → 400
+GET {{baseUrl}}/showings/{{invalidId}}
+
 ### Місця сеансу: 15 вільних → 200
 GET {{baseUrl}}/showings/{{showingId}}/seats
 
 ### Місця неіснуючого сеансу → 404
 GET {{baseUrl}}/showings/{{unknownId}}/seats
+
+### Місця сеансу з некоректним форматом id → 400
+GET {{baseUrl}}/showings/{{invalidId}}/seats
 
 ################ БРОНЮВАННЯ ################
 
@@ -365,6 +400,14 @@ Content-Type: application/json
 
 ### Забронювати місця на неіснуючий сеанс → 404
 POST {{baseUrl}}/showings/{{unknownId}}/bookings
+Content-Type: application/json
+
+{
+  "seats": [{ "row": 1, "seat": 1 }]
+}
+
+### Забронювати місця на сеанс з некоректним форматом id → 400
+POST {{baseUrl}}/showings/{{invalidId}}/bookings
 Content-Type: application/json
 
 {
@@ -422,7 +465,7 @@ Content-Type: application/json
   "seats": [{ "row": 0, "seat": 1 }]
 }
 
-### Одне місце вільне, друге зайняте: транзакція скасовується → 409
+### Одне місце вільне, друге зайняте: документ не змінюється → 409
 POST {{baseUrl}}/showings/{{showingId}}/bookings
 Content-Type: application/json
 
@@ -445,11 +488,17 @@ GET {{baseUrl}}/showings/{{showingId}}/bookings
 ### Бронювання неіснуючого сеансу → 404
 GET {{baseUrl}}/showings/{{unknownId}}/bookings
 
+### Бронювання сеансу з некоректним форматом id → 400
+GET {{baseUrl}}/showings/{{invalidId}}/bookings
+
 ### Скасувати бронювання → 204
 DELETE {{baseUrl}}/bookings/{{bookingId}}
 
 ### Скасувати вже скасоване бронювання → 404
 DELETE {{baseUrl}}/bookings/{{bookingId}}
+
+### Скасувати бронювання з некоректним форматом id → 400
+DELETE {{baseUrl}}/bookings/{{invalidId}}
 
 ### Місця скасованого бронювання знову вільні → 200
 GET {{baseUrl}}/showings/{{showingId}}/seats
@@ -487,6 +536,9 @@ DELETE {{baseUrl}}/films/{{createUnusedFilm.response.body.$.id}}
 ### Видалити неіснуючий фільм → 404
 DELETE {{baseUrl}}/films/{{unknownId}}
 
+### Видалити фільм з некоректним форматом id → 400
+DELETE {{baseUrl}}/films/{{invalidId}}
+
 ### Створити зал без сеансів → 201
 # @name createUnusedHall
 POST {{baseUrl}}/halls
@@ -503,6 +555,9 @@ DELETE {{baseUrl}}/halls/{{createUnusedHall.response.body.$.id}}
 
 ### Видалити неіснуючий зал → 404
 DELETE {{baseUrl}}/halls/{{unknownId}}
+
+### Видалити зал з некоректним форматом id → 400
+DELETE {{baseUrl}}/halls/{{invalidId}}
 
 ################ СТРУКТУРА ПОМИЛКИ ################
 
