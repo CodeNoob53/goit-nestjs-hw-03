@@ -4,159 +4,161 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { InjectDataSource, InjectRepository } from '@nestjs/typeorm';
-import { DataSource, FindOptionsWhere, Repository } from 'typeorm';
+import { InjectModel } from '@nestjs/mongoose';
+import { type Model, Types } from 'mongoose';
 import { SeatDto } from '../halls/dto/seat.dto.js';
 import { HallsService } from '../halls/halls.service.js';
-import {
-  isDatabaseError,
-  MAX_INTEGER,
-  UNIQUE_VIOLATION,
-} from '../shared/database.js';
+import type { Booking } from '../showings/schemas/booking.schema.js';
+import { Showing } from '../showings/schemas/showing.schema.js';
 import { ShowingsService } from '../showings/showings.service.js';
 import { BookingDto } from './dto/booking.dto.js';
 import { CreateBookingDto } from './dto/create-booking.dto.js';
 import { SeatStatusDto } from './dto/seat-status.dto.js';
-import { BookingSeat } from './entities/booking-seat.entity.js';
-import { Booking } from './entities/booking.entity.js';
-
-const seatKey = ({ row, seat }: SeatDto) => `${row}:${seat}`;
 
 const describeSeats = (seats: SeatDto[]) =>
   seats.map(({ row, seat }) => `ряд ${row} місце ${seat}`).join(', ');
 
-const toBookingDto = (booking: Booking, seats: SeatDto[]): BookingDto => ({
-  id: booking.id,
-  showingId: booking.showingId,
-  seats: seats.map(({ row, seat }) => ({ row, seat })),
-  totalPrice: booking.totalPrice,
-});
-
 @Injectable()
 export class BookingsService {
   constructor(
-    @InjectDataSource()
-    private readonly dataSource: DataSource,
-    @InjectRepository(Booking)
-    private readonly bookingsRepository: Repository<Booking>,
-    @InjectRepository(BookingSeat)
-    private readonly bookingSeatsRepository: Repository<BookingSeat>,
+    @InjectModel(Showing.name)
+    private readonly showingModel: Model<Showing>,
     private readonly showingsService: ShowingsService,
     private readonly hallsService: HallsService,
   ) {}
 
   /**
-   * Записує бронювання і всі його місця однією транзакцією: усе або нічого.
-   * Зайняте місце відхиляє унікальний індекс, тож одночасні запити безпечні.
+   * Займає місця й записує бронювання одним оновленням документа сеансу.
+   * Умова «всі місця вільні» стоїть у фільтрі того самого оновлення, тому
+   * одночасні запити не можуть продати місце двічі.
    */
   async create(
     showingId: string,
-    { seats }: CreateBookingDto,
+    createBookingDto: CreateBookingDto,
   ): Promise<BookingDto> {
-    const showing = await this.showingsService.findOne(showingId);
+    const { price, hall } = await this.showingsService.findFields(
+      showingId,
+      'price',
+      'hall',
+    );
+    // Фільтр оновлення не відрізняє неіснуюче місце від зайнятого
+    await this.checkHallBounds(hall, createBookingDto.seats);
 
+    const seats = createBookingDto.seats
+      .map(({ row, seat }) => ({ row, seat }))
+      .sort((a, b) => a.row - b.row || a.seat - b.seat);
+    const booking: Booking = {
+      _id: new Types.ObjectId(),
+      seats,
+      totalPrice: price * seats.length,
+      createdAt: new Date(),
+    };
+
+    const { matchedCount } = await this.showingModel.updateOne(
+      {
+        _id: showingId,
+        $and: seats.map(({ row, seat }) => ({
+          seats: { $elemMatch: { row, seat, bookingId: null } },
+        })),
+      },
+      {
+        $set: { 'seats.$[target].bookingId': booking._id },
+        $push: { bookings: booking },
+      },
+      {
+        arrayFilters: [
+          {
+            $or: seats.map(({ row, seat }) => ({
+              'target.row': row,
+              'target.seat': seat,
+            })),
+          },
+        ],
+      },
+    );
+    if (matchedCount === 0) {
+      throw new ConflictException(
+        await this.describeConflict(showingId, seats),
+      );
+    }
+    return BookingDto.from(booking, new Types.ObjectId(showingId));
+  }
+
+  /** Збирає вкладені бронювання з усіх сеансів у порядку створення. */
+  async findAll(): Promise<BookingDto[]> {
+    const rows = await this.showingModel.aggregate<{
+      _id: Types.ObjectId;
+      booking: Booking;
+    }>([
+      { $unwind: '$bookings' },
+      { $project: { booking: '$bookings' } },
+      { $sort: { 'booking.createdAt': 1, 'booking._id': 1 } },
+    ]);
+    return rows.map(({ _id, booking }) => BookingDto.from(booking, _id));
+  }
+
+  /** $push додає в кінець масиву, тож порядок уже відповідає створенню. */
+  async findByShowing(showingId: string): Promise<BookingDto[]> {
+    const { _id, bookings } = await this.showingsService.findFields(
+      showingId,
+      'bookings',
+    );
+    return bookings.map((booking) => BookingDto.from(booking, _id));
+  }
+
+  async findSeats(showingId: string): Promise<SeatStatusDto[]> {
+    const { seats } = await this.showingsService.findFields(showingId, 'seats');
+    return seats.map(({ row, seat, bookingId }) => ({
+      row,
+      seat,
+      isBooked: bookingId !== null,
+    }));
+  }
+
+  /** Звільняє місця й видаляє запис бронювання одним оновленням. */
+  async remove(id: string): Promise<void> {
+    const bookingId = new Types.ObjectId(id);
+    const { matchedCount } = await this.showingModel.updateOne(
+      { 'bookings._id': bookingId },
+      {
+        $set: { 'seats.$[target].bookingId': null },
+        $pull: { bookings: { _id: bookingId } },
+      },
+      { arrayFilters: [{ 'target.bookingId': bookingId }] },
+    );
+    if (matchedCount === 0) {
+      throw new NotFoundException(`Бронювання з id ${id} не знайдено`);
+    }
+  }
+
+  private async checkHallBounds(
+    hallId: Types.ObjectId,
+    seats: SeatDto[],
+  ): Promise<void> {
+    const { rows, seatsPerRow } = await this.hallsService.findOne(
+      hallId.toString(),
+    );
     const missing = seats.filter(
-      ({ row, seat }) =>
-        row > showing.hall.rows || seat > showing.hall.seatsPerRow,
+      ({ row, seat }) => row > rows || seat > seatsPerRow,
     );
     if (missing.length > 0) {
       throw new BadRequestException(
         `Місць немає в залі: ${describeSeats(missing)}`,
       );
     }
-    const totalPrice = showing.price * seats.length;
-    if (totalPrice > MAX_INTEGER) {
-      throw new BadRequestException(
-        'Підсумкова ціна завелика: розділіть місця на кілька бронювань',
-      );
-    }
-
-    // Сталий порядок вставки не дає двом бронюванням заблокувати одне одного
-    const orderedSeats = seats.toSorted(
-      (a, b) => a.row - b.row || a.seat - b.seat,
-    );
-
-    try {
-      const booking = await this.dataSource.transaction(async (manager) => {
-        const saved = await manager.save(
-          manager.create(Booking, { showingId: showing.id, totalPrice }),
-        );
-        await manager.save(
-          orderedSeats.map(({ row, seat }) =>
-            manager.create(BookingSeat, {
-              bookingId: saved.id,
-              showingId: showing.id,
-              row,
-              seat,
-            }),
-          ),
-        );
-        return saved;
-      });
-      return toBookingDto(booking, seats);
-    } catch (error) {
-      if (isDatabaseError(error, UNIQUE_VIOLATION)) {
-        throw new ConflictException(
-          await this.describeConflict(showing.id, seats),
-        );
-      }
-      throw error;
-    }
   }
 
-  findAll(): Promise<BookingDto[]> {
-    return this.findBookings();
-  }
-
-  async findByShowing(showingId: string): Promise<BookingDto[]> {
-    const { id } = await this.showingsService.findOne(showingId);
-    return this.findBookings({ showingId: id });
-  }
-
-  async findSeats(showingId: string): Promise<SeatStatusDto[]> {
-    const { id, hall } = await this.showingsService.findOne(showingId);
-    const booked = await this.getBookedSeatKeys(id);
-    return this.hallsService.getSeats(hall).map((place) => ({
-      row: place.row,
-      seat: place.seat,
-      isBooked: booked.has(seatKey(place)),
-    }));
-  }
-
-  /** Місця бронювання видаляє сама база: ON DELETE CASCADE. */
-  async remove(id: string): Promise<void> {
-    const { affected } = await this.bookingsRepository.delete(id);
-    if (!affected) {
-      throw new NotFoundException(`Бронювання з id ${id} не знайдено`);
-    }
-  }
-
-  private async findBookings(
-    where: FindOptionsWhere<Booking> = {},
-  ): Promise<BookingDto[]> {
-    const bookings = await this.bookingsRepository.find({
-      where,
-      relations: { seats: true },
-      order: {
-        createdAt: 'ASC',
-        id: 'ASC',
-        seats: { row: 'ASC', seat: 'ASC' },
-      },
-    });
-    return bookings.map((booking) => toBookingDto(booking, booking.seats));
-  }
-
-  private async getBookedSeatKeys(showingId: string): Promise<Set<string>> {
-    const seats = await this.bookingSeatsRepository.findBy({ showingId });
-    return new Set(seats.map(seatKey));
-  }
-
+  /** Лише для тексту помилки: рішення про конфлікт уже ухвалила база. */
   private async describeConflict(
     showingId: string,
     seats: SeatDto[],
   ): Promise<string> {
-    const booked = await this.getBookedSeatKeys(showingId);
-    const taken = seats.filter((place) => booked.has(seatKey(place)));
+    const booked = new Set(
+      (await this.findSeats(showingId))
+        .filter(({ isBooked }) => isBooked)
+        .map(({ row, seat }) => `${row}:${seat}`),
+    );
+    const taken = seats.filter(({ row, seat }) => booked.has(`${row}:${seat}`));
     // Поки формуємо відповідь, місце могли звільнити
     return taken.length > 0
       ? `Місця вже заброньовані: ${describeSeats(taken)}`

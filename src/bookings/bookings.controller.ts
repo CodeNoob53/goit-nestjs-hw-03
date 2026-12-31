@@ -7,14 +7,16 @@ import {
   Param,
 } from '@nestjs/common';
 import {
+  ApiBadRequestResponse,
   ApiNoContentResponse,
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
+  ApiParam,
   ApiTags,
 } from '@nestjs/swagger';
 import { ErrorResponseDto } from '../shared/error-response.dto.js';
-import { uuidParamPipe } from '../shared/uuid-param.pipe.js';
+import { objectIdSchema, ParseObjectIdPipe } from '../shared/object-id.js';
 import { BookingsService } from './bookings.service.js';
 import { BookingDto } from './dto/booking.dto.js';
 
@@ -33,12 +35,17 @@ export class BookingsController {
   @Delete(':id')
   @HttpCode(HttpStatus.NO_CONTENT)
   @ApiOperation({ summary: 'Скасувати бронювання і звільнити місця' })
+  @ApiParam({ name: 'id', ...objectIdSchema })
   @ApiNoContentResponse({ description: 'Бронювання скасовано' })
+  @ApiBadRequestResponse({
+    type: ErrorResponseDto,
+    description: 'Некоректний формат ідентифікатора',
+  })
   @ApiNotFoundResponse({
     type: ErrorResponseDto,
     description: 'Бронювання не знайдено',
   })
-  remove(@Param('id', uuidParamPipe) id: string): Promise<void> {
+  remove(@Param('id', ParseObjectIdPipe) id: string): Promise<void> {
     return this.bookingsService.remove(id);
   }
 }

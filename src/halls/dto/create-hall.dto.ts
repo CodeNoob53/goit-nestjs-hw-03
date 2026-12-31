@@ -2,8 +2,8 @@ import { ApiProperty } from '@nestjs/swagger';
 import { IsInt, IsNotEmpty, IsPositive, IsString, Max } from 'class-validator';
 import { Trim } from '../../shared/trim.decorator.js';
 
-// Перелік місць обчислюється на кожен запит, тому розмір залу обмежений
-const MAX_HALL_SIDE = 500;
+// Місця й бронювання лежать у документі сеансу, а він не може перевищити 16 МБ
+const MAX_HALL_SIDE = 100;
 
 export class CreateHallDto {
   @ApiProperty({

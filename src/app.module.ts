@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
-import { TypeOrmModule } from '@nestjs/typeorm';
+import { MongooseModule } from '@nestjs/mongoose';
 import { BookingsModule } from './bookings/bookings.module.js';
 import {
   EnvironmentVariables,
@@ -13,18 +13,10 @@ import { ShowingsModule } from './showings/showings.module.js';
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true, validate }),
-    TypeOrmModule.forRootAsync({
+    MongooseModule.forRootAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService<EnvironmentVariables, true>) => ({
-        type: 'postgres',
-        uuidExtension: 'pgcrypto',
-        host: config.get('POSTGRES_HOST', { infer: true }),
-        port: config.get('POSTGRES_PORT', { infer: true }),
-        username: config.get('POSTGRES_USER', { infer: true }),
-        password: config.get('POSTGRES_PASSWORD', { infer: true }),
-        database: config.get('POSTGRES_DB', { infer: true }),
-        autoLoadEntities: true,
-        synchronize: false,
+        uri: config.get('MONGODB_URI', { infer: true }),
       }),
     }),
     FilmsModule,

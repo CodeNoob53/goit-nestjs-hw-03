@@ -1,12 +1,5 @@
 import { plainToInstance } from 'class-transformer';
-import {
-  IsInt,
-  IsNotEmpty,
-  IsString,
-  Max,
-  Min,
-  validateSync,
-} from 'class-validator';
+import { IsInt, Matches, Max, Min, validateSync } from 'class-validator';
 
 export class EnvironmentVariables {
   @IsInt()
@@ -14,26 +7,10 @@ export class EnvironmentVariables {
   @Max(65535)
   PORT: number = 3000;
 
-  @IsString()
-  @IsNotEmpty()
-  POSTGRES_HOST: string;
-
-  @IsInt()
-  @Min(1)
-  @Max(65535)
-  POSTGRES_PORT: number;
-
-  @IsString()
-  @IsNotEmpty()
-  POSTGRES_USER: string;
-
-  @IsString()
-  @IsNotEmpty()
-  POSTGRES_PASSWORD: string;
-
-  @IsString()
-  @IsNotEmpty()
-  POSTGRES_DB: string;
+  @Matches(/^mongodb(\+srv)?:\/\/\S+$/, {
+    message: 'MONGODB_URI має починатися з mongodb:// або mongodb+srv://',
+  })
+  MONGODB_URI: string;
 }
 
 export function validate(

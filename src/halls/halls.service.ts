@@ -2,35 +2,38 @@ import {
   ConflictException,
   Injectable,
   NotFoundException,
+  type OnModuleInit,
 } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
-import {
-  FOREIGN_KEY_VIOLATION,
-  isDatabaseError,
-  UNIQUE_VIOLATION,
-} from '../shared/database.js';
+import { InjectModel } from '@nestjs/mongoose';
+import type { Model } from 'mongoose';
+import { isDuplicateKeyError } from '../shared/mongo-errors.js';
+import { Showing } from '../showings/schemas/showing.schema.js';
 import { CreateHallDto } from './dto/create-hall.dto.js';
 import { HallWithSeatsDto } from './dto/hall-with-seats.dto.js';
+import { HallDto } from './dto/hall.dto.js';
 import { SeatDto } from './dto/seat.dto.js';
-import { Hall } from './entities/hall.entity.js';
+import { Hall } from './schemas/hall.schema.js';
 
 @Injectable()
-export class HallsService {
+export class HallsService implements OnModuleInit {
   constructor(
-    @InjectRepository(Hall)
-    private readonly hallsRepository: Repository<Hall>,
+    @InjectModel(Hall.name)
+    private readonly hallModel: Model<Hall>,
+    @InjectModel(Showing.name)
+    private readonly showingModel: Model<Showing>,
   ) {}
 
-  /** Унікальність назви гарантує обмеження в базі. */
-  async create(createHallDto: CreateHallDto): Promise<Hall> {
+  /** Mongoose будує індекси у фоні, а без унікального працювати не можна. */
+  async onModuleInit(): Promise<void> {
+    await this.hallModel.init();
+  }
+
+  /** Унікальність назви гарантує індекс у базі. */
+  async create(createHallDto: CreateHallDto): Promise<HallDto> {
     try {
-      const { id } = await this.hallsRepository.save(
-        this.hallsRepository.create(createHallDto),
-      );
-      return await this.findOne(id);
+      return HallDto.from(await this.hallModel.create(createHallDto));
     } catch (error) {
-      if (isDatabaseError(error, UNIQUE_VIOLATION)) {
+      if (isDuplicateKeyError(error)) {
         throw new ConflictException(
           `Зал з назвою "${createHallDto.name}" вже існує`,
         );
@@ -39,29 +42,27 @@ export class HallsService {
     }
   }
 
-  findAll(): Promise<Hall[]> {
-    return this.hallsRepository.find({
-      order: { createdAt: 'ASC', id: 'ASC' },
-    });
+  async findAll(): Promise<HallDto[]> {
+    const halls = await this.hallModel.find().sort({ _id: 1 });
+    return halls.map((hall) => HallDto.from(hall));
   }
 
   /** Пошук без винятку: код помилки обирає той, хто викликає. */
-  findById(id: string): Promise<Hall | null> {
-    return this.hallsRepository.findOneBy({ id });
+  async findById(id: string): Promise<HallDto | null> {
+    const hall = await this.hallModel.findById(id);
+    return hall && HallDto.from(hall);
   }
 
-  async findOne(id: string): Promise<Hall> {
+  async findOne(id: string): Promise<HallDto> {
     const hall = await this.findById(id);
-    if (!hall) {
-      throw new NotFoundException(`Зал з id ${id} не знайдено`);
-    }
+    if (!hall) throw this.notFound(id);
     return hall;
   }
 
   async findOneWithSeats(id: string): Promise<HallWithSeatsDto> {
     const hall = await this.findOne(id);
     const { name, rows, seatsPerRow } = hall;
-    return { id: hall.id, name, rows, seatsPerRow, seats: this.getSeats(hall) };
+    return { id, name, rows, seatsPerRow, seats: this.getSeats(hall) };
   }
 
   /** Обчислює місця залу: ряд за рядом, у ряду за зростанням номера. */
@@ -72,18 +73,18 @@ export class HallsService {
     }));
   }
 
-  /** Зал із сеансами не дає видалити зовнішній ключ у таблиці showings. */
+  /** Зовнішніх ключів у MongoDB немає, тому сеанси залу перевіряємо запитом. */
   async remove(id: string): Promise<void> {
-    await this.findOne(id);
-    try {
-      await this.hallsRepository.delete(id);
-    } catch (error) {
-      if (isDatabaseError(error, FOREIGN_KEY_VIOLATION)) {
-        throw new ConflictException(
-          `Зал з id ${id} не можна видалити: на нього посилаються сеанси`,
-        );
-      }
-      throw error;
+    if (await this.showingModel.exists({ hall: id })) {
+      throw new ConflictException(
+        `Зал з id ${id} не можна видалити: на нього посилаються сеанси`,
+      );
     }
+    const { deletedCount } = await this.hallModel.deleteOne({ _id: id });
+    if (deletedCount === 0) throw this.notFound(id);
+  }
+
+  private notFound(id: string): NotFoundException {
+    return new NotFoundException(`Зал з id ${id} не знайдено`);
   }
 }

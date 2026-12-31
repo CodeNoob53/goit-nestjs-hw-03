@@ -5,15 +5,16 @@ import {
   ApiNotFoundResponse,
   ApiOkResponse,
   ApiOperation,
+  ApiParam,
   ApiTags,
 } from '@nestjs/swagger';
 import { ErrorResponseDto } from '../shared/error-response.dto.js';
-import { uuidParamPipe } from '../shared/uuid-param.pipe.js';
+import { objectIdSchema, ParseObjectIdPipe } from '../shared/object-id.js';
 import { CreateShowingDto } from './dto/create-showing.dto.js';
 import { FindShowingsQueryDto } from './dto/find-showings-query.dto.js';
 import { ShowingDetailsDto } from './dto/showing-details.dto.js';
 import { ShowingsPageDto } from './dto/showings-page.dto.js';
-import { Showing } from './entities/showing.entity.js';
+import { ShowingDto } from './dto/showing.dto.js';
 import { ShowingsService } from './showings.service.js';
 
 @ApiTags('showings')
@@ -23,13 +24,13 @@ export class ShowingsController {
 
   @Post()
   @ApiOperation({ summary: 'Поставити сеанс у розклад' })
-  @ApiCreatedResponse({ type: Showing })
+  @ApiCreatedResponse({ type: ShowingDto })
   @ApiBadRequestResponse({
     type: ErrorResponseDto,
     description:
       'Фільму або залу не існує, startsAt некоректний чи в минулому, price не є цілим додатним',
   })
-  create(@Body() createShowingDto: CreateShowingDto): Promise<Showing> {
+  create(@Body() createShowingDto: CreateShowingDto): Promise<ShowingDto> {
     return this.showingsService.create(createShowingDto);
   }
 
@@ -52,12 +53,19 @@ export class ShowingsController {
 
   @Get(':id')
   @ApiOperation({ summary: 'Отримати сеанс за id' })
+  @ApiParam({ name: 'id', ...objectIdSchema })
   @ApiOkResponse({ type: ShowingDetailsDto })
+  @ApiBadRequestResponse({
+    type: ErrorResponseDto,
+    description: 'Некоректний формат ідентифікатора',
+  })
   @ApiNotFoundResponse({
     type: ErrorResponseDto,
     description: 'Сеанс не знайдено',
   })
-  findOne(@Param('id', uuidParamPipe) id: string): Promise<ShowingDetailsDto> {
-    return this.showingsService.findOneDetails(id);
+  findOne(
+    @Param('id', ParseObjectIdPipe) id: string,
+  ): Promise<ShowingDetailsDto> {
+    return this.showingsService.findOne(id);
   }
 }

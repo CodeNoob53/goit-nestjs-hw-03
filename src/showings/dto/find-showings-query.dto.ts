@@ -4,13 +4,14 @@ import {
   IsEnum,
   IsInt,
   IsISO8601,
+  IsMongoId,
   IsOptional,
-  IsUUID,
   Matches,
   Max,
   Min,
 } from 'class-validator';
-import { MAX_INTEGER } from '../../shared/database.js';
+import { MAX_INTEGER } from '../../shared/integer.js';
+import { OBJECT_ID_FORMAT, objectIdSchema } from '../../shared/object-id.js';
 
 export enum SortOrder {
   Asc = 'asc',
@@ -19,11 +20,11 @@ export enum SortOrder {
 
 export class FindShowingsQueryDto {
   @ApiPropertyOptional({
-    format: 'uuid',
+    ...objectIdSchema,
     description: 'Лише сеанси цього фільму',
   })
   @IsOptional()
-  @IsUUID()
+  @IsMongoId({ message: `$property ${OBJECT_ID_FORMAT}` })
   filmId?: string;
 
   @ApiPropertyOptional({

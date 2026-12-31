@@ -1,14 +1,15 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { IsInt, IsISO8601, IsPositive, IsUUID, Max } from 'class-validator';
-import { MAX_INTEGER } from '../../shared/database.js';
+import { IsInt, IsISO8601, IsMongoId, IsPositive, Max } from 'class-validator';
+import { MAX_INTEGER } from '../../shared/integer.js';
+import { OBJECT_ID_FORMAT, objectIdSchema } from '../../shared/object-id.js';
 
 export class CreateShowingDto {
-  @ApiProperty({ format: 'uuid' })
-  @IsUUID()
+  @ApiProperty(objectIdSchema)
+  @IsMongoId({ message: `$property ${OBJECT_ID_FORMAT}` })
   filmId: string;
 
-  @ApiProperty({ format: 'uuid' })
-  @IsUUID()
+  @ApiProperty(objectIdSchema)
+  @IsMongoId({ message: `$property ${OBJECT_ID_FORMAT}` })
   hallId: string;
 
   @ApiProperty({

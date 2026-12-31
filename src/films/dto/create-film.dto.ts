@@ -1,6 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
 import { IsInt, IsNotEmpty, IsPositive, IsString, Max } from 'class-validator';
-import { MAX_INTEGER } from '../../shared/database.js';
+import { MAX_INTEGER } from '../../shared/integer.js';
 import { Trim } from '../../shared/trim.decorator.js';
 
 export class CreateFilmDto {
