@@ -1,0 +1,510 @@
+# Запити для розширення REST Client (VS Code). Виконуйте їх згори вниз.
+# Потрібна база із застосованими міграціями, seed необов'язковий.
+# Файл можна проходити повторно: назви залів щоразу інші, а точні кількості
+# вказано лише там, де їх не змінюють дані попередніх проходів.
+# У заголовку кожного запиту після стрілки вказано очікуваний статус.
+
+@baseUrl = http://localhost:3000
+@unknownId = 11111111-1111-4111-8111-111111111111
+@day1 = {{$datetime "YYYY-MM-DD" 10 d}}
+@day2 = {{$datetime "YYYY-MM-DD" 11 d}}
+
+################ ФІЛЬМИ ################
+
+### Створити фільм → 201
+# @name createFilm
+POST {{baseUrl}}/films
+Content-Type: application/json
+
+{
+  "title": "Тіні забутих предків",
+  "durationMinutes": 97,
+  "releaseYear": 1965
+}
+
+### Створити другий фільм → 201
+# @name createSecondFilm
+POST {{baseUrl}}/films
+Content-Type: application/json
+
+{
+  "title": "Земля",
+  "durationMinutes": 75,
+  "releaseYear": 1930
+}
+
+###
+@filmId = {{createFilm.response.body.$.id}}
+@secondFilmId = {{createSecondFilm.response.body.$.id}}
+
+### Створити фільм без обов'язкового поля → 400
+POST {{baseUrl}}/films
+Content-Type: application/json
+
+{
+  "title": "Без тривалості",
+  "releaseYear": 2020
+}
+
+### Створити фільм з неправильним типом поля → 400
+POST {{baseUrl}}/films
+Content-Type: application/json
+
+{
+  "title": "Тривалість рядком",
+  "durationMinutes": "97",
+  "releaseYear": 1965
+}
+
+### Створити фільм із зайвим полем → 400
+POST {{baseUrl}}/films
+Content-Type: application/json
+
+{
+  "title": "Зайве поле",
+  "durationMinutes": 97,
+  "releaseYear": 1965,
+  "rating": 10
+}
+
+### Усі фільми → 200
+GET {{baseUrl}}/films
+
+### Один фільм → 200
+GET {{baseUrl}}/films/{{filmId}}
+
+### Фільму не існує → 404
+GET {{baseUrl}}/films/{{unknownId}}
+
+### Оновити частину полів фільму → 200
+PATCH {{baseUrl}}/films/{{filmId}}
+Content-Type: application/json
+
+{
+  "durationMinutes": 98
+}
+
+### Оновити фільм з неправильним типом поля → 400
+PATCH {{baseUrl}}/films/{{filmId}}
+Content-Type: application/json
+
+{
+  "releaseYear": "давно"
+}
+
+### Оновити неіснуючий фільм → 404
+PATCH {{baseUrl}}/films/{{unknownId}}
+Content-Type: application/json
+
+{
+  "durationMinutes": 98
+}
+
+################ ЗАЛИ ################
+
+### Створити зал на 3 ряди по 5 місць → 201
+# @name createHall
+POST {{baseUrl}}/halls
+Content-Type: application/json
+
+{
+  "name": "Червона зала {{$timestamp}}",
+  "rows": 3,
+  "seatsPerRow": 5
+}
+
+### Створити другий зал → 201
+# @name createSecondHall
+POST {{baseUrl}}/halls
+Content-Type: application/json
+
+{
+  "name": "Синя зала {{$timestamp}}",
+  "rows": 2,
+  "seatsPerRow": 4
+}
+
+###
+@hallId = {{createHall.response.body.$.id}}
+@secondHallId = {{createSecondHall.response.body.$.id}}
+
+### Зал з такою назвою вже існує → 409
+POST {{baseUrl}}/halls
+Content-Type: application/json
+
+{
+  "name": "{{createHall.response.body.$.name}}",
+  "rows": 10,
+  "seatsPerRow": 10
+}
+
+### Створити зал без обов'язкового поля → 400
+POST {{baseUrl}}/halls
+Content-Type: application/json
+
+{
+  "name": "Без місць",
+  "rows": 3
+}
+
+### Створити зал з неправильним типом поля → 400
+POST {{baseUrl}}/halls
+Content-Type: application/json
+
+{
+  "name": "Ряди рядком",
+  "rows": "3",
+  "seatsPerRow": 5
+}
+
+### Створити зал з нулем рядів і дробовою кількістю місць → 400
+POST {{baseUrl}}/halls
+Content-Type: application/json
+
+{
+  "name": "Неможлива зала",
+  "rows": 0,
+  "seatsPerRow": 5.5
+}
+
+### Усі зали → 200
+GET {{baseUrl}}/halls
+
+### Один зал з полем seats на 15 елементів → 200
+GET {{baseUrl}}/halls/{{hallId}}
+
+### Залу не існує → 404
+GET {{baseUrl}}/halls/{{unknownId}}
+
+################ СЕАНСИ ################
+
+### Створити вечірній сеанс → 201
+# @name createShowing
+POST {{baseUrl}}/showings
+Content-Type: application/json
+
+{
+  "filmId": "{{filmId}}",
+  "hallId": "{{hallId}}",
+  "startsAt": "{{day1}}T18:30:00.000Z",
+  "price": 12500
+}
+
+### Створити ранковий сеанс іншого фільму того ж дня → 201
+POST {{baseUrl}}/showings
+Content-Type: application/json
+
+{
+  "filmId": "{{secondFilmId}}",
+  "hallId": "{{secondHallId}}",
+  "startsAt": "{{day1}}T09:00:00.000Z",
+  "price": 8000
+}
+
+### Створити сеанс наступного дня → 201
+POST {{baseUrl}}/showings
+Content-Type: application/json
+
+{
+  "filmId": "{{filmId}}",
+  "hallId": "{{secondHallId}}",
+  "startsAt": "{{day2}}T18:30:00.000Z",
+  "price": 13000
+}
+
+###
+@showingId = {{createShowing.response.body.$.id}}
+
+### Створити сеанс з неіснуючим фільмом → 400
+POST {{baseUrl}}/showings
+Content-Type: application/json
+
+{
+  "filmId": "{{unknownId}}",
+  "hallId": "{{hallId}}",
+  "startsAt": "{{day1}}T18:30:00.000Z",
+  "price": 12500
+}
+
+### Створити сеанс з неіснуючим залом → 400
+POST {{baseUrl}}/showings
+Content-Type: application/json
+
+{
+  "filmId": "{{filmId}}",
+  "hallId": "{{unknownId}}",
+  "startsAt": "{{day1}}T18:30:00.000Z",
+  "price": 12500
+}
+
+### Створити сеанс з некоректною датою → 400
+POST {{baseUrl}}/showings
+Content-Type: application/json
+
+{
+  "filmId": "{{filmId}}",
+  "hallId": "{{hallId}}",
+  "startsAt": "завтра ввечері",
+  "price": 12500
+}
+
+### Створити сеанс у минулому → 400
+POST {{baseUrl}}/showings
+Content-Type: application/json
+
+{
+  "filmId": "{{filmId}}",
+  "hallId": "{{hallId}}",
+  "startsAt": "2020-01-01T18:30:00.000Z",
+  "price": 12500
+}
+
+### Створити сеанс з дробовою ціною → 400
+POST {{baseUrl}}/showings
+Content-Type: application/json
+
+{
+  "filmId": "{{filmId}}",
+  "hallId": "{{hallId}}",
+  "startsAt": "{{day1}}T18:30:00.000Z",
+  "price": 125.5
+}
+
+### Створити сеанс з недодатною ціною → 400
+POST {{baseUrl}}/showings
+Content-Type: application/json
+
+{
+  "filmId": "{{filmId}}",
+  "hallId": "{{hallId}}",
+  "startsAt": "{{day1}}T18:30:00.000Z",
+  "price": 0
+}
+
+### Створити сеанс без обов'язкових полів → 400
+POST {{baseUrl}}/showings
+Content-Type: application/json
+
+{
+  "filmId": "{{filmId}}"
+}
+
+### Перша сторінка розкладу: page = 1, limit = 20 → 200
+GET {{baseUrl}}/showings
+
+### Сеанси одного фільму: total = 2 → 200
+GET {{baseUrl}}/showings?filmId={{filmId}}
+
+### Сеанси за датою: лише сеанси цієї доби → 200
+GET {{baseUrl}}/showings?date={{day1}}
+
+### Сеанси за фільмом і датою: total = 1 → 200
+GET {{baseUrl}}/showings?filmId={{filmId}}&date={{day1}}
+
+### Друга сторінка по одному сеансу: items з 1 сеансу, total = 2 → 200
+GET {{baseUrl}}/showings?filmId={{filmId}}&page=2&limit=1
+
+### Сторінка поза межами: порожній items, total = 2 → 200
+GET {{baseUrl}}/showings?filmId={{filmId}}&page=5&limit=1
+
+### Від найпізнішого сеансу → 200
+GET {{baseUrl}}/showings?filmId={{filmId}}&sort=desc
+
+### Усі параметри разом: total = 1 → 200
+GET {{baseUrl}}/showings?filmId={{filmId}}&date={{day1}}&page=1&limit=10&sort=asc
+
+### Дата в неправильному форматі → 400
+GET {{baseUrl}}/showings?date=20-05-2030
+
+### Номер сторінки менший за 1 → 400
+GET {{baseUrl}}/showings?page=0
+
+### Номер сторінки не є цілим числом → 400
+GET {{baseUrl}}/showings?page=abc
+
+### Розмір сторінки більший за 100 → 400
+GET {{baseUrl}}/showings?limit=101
+
+### Розмір сторінки не є цілим числом → 400
+GET {{baseUrl}}/showings?limit=2.5
+
+### Невідомий порядок сортування → 400
+GET {{baseUrl}}/showings?sort=up
+
+### Один сеанс з назвами фільму й залу → 200
+GET {{baseUrl}}/showings/{{showingId}}
+
+### Сеансу не існує → 404
+GET {{baseUrl}}/showings/{{unknownId}}
+
+### Місця сеансу: 15 вільних → 200
+GET {{baseUrl}}/showings/{{showingId}}/seats
+
+### Місця неіснуючого сеансу → 404
+GET {{baseUrl}}/showings/{{unknownId}}/seats
+
+################ БРОНЮВАННЯ ################
+
+### Бронювань сеансу ще немає: порожній масив → 200
+GET {{baseUrl}}/showings/{{showingId}}/bookings
+
+### Забронювати два місця, totalPrice = 25000 → 201
+# @name createBooking
+POST {{baseUrl}}/showings/{{showingId}}/bookings
+Content-Type: application/json
+
+{
+  "seats": [
+    { "row": 1, "seat": 4 },
+    { "row": 1, "seat": 5 }
+  ]
+}
+
+###
+@bookingId = {{createBooking.response.body.$.id}}
+
+### Забронювати місця на неіснуючий сеанс → 404
+POST {{baseUrl}}/showings/{{unknownId}}/bookings
+Content-Type: application/json
+
+{
+  "seats": [{ "row": 1, "seat": 1 }]
+}
+
+### Порожній масив місць → 400
+POST {{baseUrl}}/showings/{{showingId}}/bookings
+Content-Type: application/json
+
+{
+  "seats": []
+}
+
+### Елемент без номера місця → 400
+POST {{baseUrl}}/showings/{{showingId}}/bookings
+Content-Type: application/json
+
+{
+  "seats": [{ "row": 1 }]
+}
+
+### Те саме місце двічі → 400
+POST {{baseUrl}}/showings/{{showingId}}/bookings
+Content-Type: application/json
+
+{
+  "seats": [
+    { "row": 2, "seat": 1 },
+    { "row": 2, "seat": 1 }
+  ]
+}
+
+### Ряду немає в залі → 400
+POST {{baseUrl}}/showings/{{showingId}}/bookings
+Content-Type: application/json
+
+{
+  "seats": [{ "row": 4, "seat": 1 }]
+}
+
+### Місця немає в ряду → 400
+POST {{baseUrl}}/showings/{{showingId}}/bookings
+Content-Type: application/json
+
+{
+  "seats": [{ "row": 1, "seat": 6 }]
+}
+
+### Номер ряду не є додатним → 400
+POST {{baseUrl}}/showings/{{showingId}}/bookings
+Content-Type: application/json
+
+{
+  "seats": [{ "row": 0, "seat": 1 }]
+}
+
+### Одне місце вільне, друге зайняте: транзакція скасовується → 409
+POST {{baseUrl}}/showings/{{showingId}}/bookings
+Content-Type: application/json
+
+{
+  "seats": [
+    { "row": 2, "seat": 2 },
+    { "row": 1, "seat": 4 }
+  ]
+}
+
+### Зайняті лише 1:4 і 1:5, місце 2:2 вільне → 200
+GET {{baseUrl}}/showings/{{showingId}}/seats
+
+### Усі бронювання → 200
+GET {{baseUrl}}/bookings
+
+### Бронювання сеансу: рівно одне, частини невдалого немає → 200
+GET {{baseUrl}}/showings/{{showingId}}/bookings
+
+### Бронювання неіснуючого сеансу → 404
+GET {{baseUrl}}/showings/{{unknownId}}/bookings
+
+### Скасувати бронювання → 204
+DELETE {{baseUrl}}/bookings/{{bookingId}}
+
+### Скасувати вже скасоване бронювання → 404
+DELETE {{baseUrl}}/bookings/{{bookingId}}
+
+### Місця скасованого бронювання знову вільні → 200
+GET {{baseUrl}}/showings/{{showingId}}/seats
+
+### Звільнене місце можна забронювати знову → 201
+POST {{baseUrl}}/showings/{{showingId}}/bookings
+Content-Type: application/json
+
+{
+  "seats": [{ "row": 1, "seat": 4 }]
+}
+
+################ ВИДАЛЕННЯ ################
+
+### Видалити фільм, на який є сеанси → 409
+DELETE {{baseUrl}}/films/{{filmId}}
+
+### Видалити зал, на який є сеанси → 409
+DELETE {{baseUrl}}/halls/{{hallId}}
+
+### Створити фільм без сеансів → 201
+# @name createUnusedFilm
+POST {{baseUrl}}/films
+Content-Type: application/json
+
+{
+  "title": "Без сеансів",
+  "durationMinutes": 60,
+  "releaseYear": 2024
+}
+
+### Видалити фільм без сеансів → 204
+DELETE {{baseUrl}}/films/{{createUnusedFilm.response.body.$.id}}
+
+### Видалити неіснуючий фільм → 404
+DELETE {{baseUrl}}/films/{{unknownId}}
+
+### Створити зал без сеансів → 201
+# @name createUnusedHall
+POST {{baseUrl}}/halls
+Content-Type: application/json
+
+{
+  "name": "Зал без сеансів {{$timestamp}}",
+  "rows": 1,
+  "seatsPerRow": 1
+}
+
+### Видалити зал без сеансів → 204
+DELETE {{baseUrl}}/halls/{{createUnusedHall.response.body.$.id}}
+
+### Видалити неіснуючий зал → 404
+DELETE {{baseUrl}}/halls/{{unknownId}}
+
+################ СТРУКТУРА ПОМИЛКИ ################
+
+### Невідомий маршрут: та сама структура з полем path → 404
+GET {{baseUrl}}/nowhere

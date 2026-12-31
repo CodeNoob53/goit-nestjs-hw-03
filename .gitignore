@@ -1,0 +1,22 @@
+# compiled output
+/dist
+/node_modules
+/coverage
+*.tsbuildinfo
+
+# environment
+.env
+.env.*
+!.env.example
+
+# logs and OS files
+*.log
+.DS_Store
+Thumbs.db
+
+# IDE
+/.idea
+/.vscode
+
+# homework archive
+*.zip
